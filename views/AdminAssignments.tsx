@@ -260,7 +260,7 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
       const nextVal = currentVal === false ? true : false;
       try {
           await HierarchyService.updateStartOrder(docId, nextVal, { id: user.id, name: user.name || user.email });
-          toast.success(nextVal ? "Orden de Inicio: COMENZAR (Habilitado)" : "Orden de Inicio: DETENIDO (Pausado)");
+          toast.success(nextVal ? "Orden de Inicio: INICIAR (Habilitado)" : "Orden de Inicio: NO INICIAR (En Espera)");
           await loadData(false);
       } catch (e: any) {
           toast.error("Error al actualizar orden de inicio: " + e.message);
@@ -276,13 +276,13 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
           return;
       }
       const confirmMsg = enable 
-          ? `¿Emitir Orden de Inicio "Comenzar" a los ${targetIds.length} microprocesos visibles del Proyecto ${projectKey}?`
-          : `¿Cambiar a estado "Detenido" a los ${targetIds.length} microprocesos visibles del Proyecto ${projectKey}?`;
+          ? `¿Emitir orden "Iniciar" a los ${targetIds.length} microprocesos visibles del Proyecto ${projectKey}?`
+          : `¿Cambiar a estado "No iniciar" a los ${targetIds.length} microprocesos visibles del Proyecto ${projectKey}?`;
       if (!window.confirm(confirmMsg)) return;
       try {
           setLoading(true);
           await HierarchyService.bulkUpdateStartOrder(targetIds, enable, { id: user.id, name: user.name || user.email });
-          toast.success(enable ? `Orden de inicio "Comenzar" emitida a ${targetIds.length} microprocesos` : `Cambiados a "Detenido" ${targetIds.length} microprocesos`);
+          toast.success(enable ? `Orden "Iniciar" emitida a ${targetIds.length} microprocesos` : `Cambiados a "No iniciar" ${targetIds.length} microprocesos`);
           await loadData(false);
       } catch (e: any) {
           toast.error("Error en acción masiva: " + e.message);
@@ -292,11 +292,11 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
   };
 
   const handleRegularizeStock = async () => {
-      if (!window.confirm("¿Regularizar todo el stock existente para que todos los microprocesos tengan Orden de Inicio 'Comenzar'?")) return;
+      if (!window.confirm("¿Regularizar todo el stock existente para que todos los microprocesos tengan estado 'Iniciar'?")) return;
       try {
           setRegularizing(true);
           const count = await HierarchyService.regularizeStockStartOrder({ id: user.id, name: user.name || user.email });
-          toast.success(`Stock regularizado exitosamente: ${count} microprocesos confirmados en estado 'Comenzar'`);
+          toast.success(`Stock regularizado exitosamente: ${count} microprocesos confirmados en estado 'Iniciar'`);
           await loadData(false);
       } catch (e: any) {
           toast.error("Error al regularizar stock: " + e.message);
@@ -402,7 +402,7 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
                               'Microproceso': node.name,
                               'ID Matriz': node.docId,
                               'Estado Asignación': hasAssignees ? 'Asignado' : 'Sin asignar',
-                              'Orden de Inicio': node.hasStartOrder !== false ? 'Comenzar' : 'Detenido',
+                              'Orden de Inicio': node.hasStartOrder !== false ? 'Iniciar' : 'No iniciar',
                               'Fecha Orden': node.startOrderDate ? new Date(node.startOrderDate).toLocaleDateString('es-CL') : '-',
                               'Autorizado Por': node.startOrderByName || '-',
                               'Analistas Responsables': analystNames,
@@ -425,8 +425,8 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
                       'Total Microprocesos': projTotal,
                       'Asignados': projAssigned,
                       'Sin Asignar': projTotal - projAssigned,
-                      'Con Orden (Comenzar)': projWithStartOrder,
-                      'Detenido': projTotal - projWithStartOrder,
+                      'Con Orden (Iniciar)': projWithStartOrder,
+                      'No iniciar': projTotal - projWithStartOrder,
                       '% Cobertura': `${projTotal > 0 ? ((projAssigned / projTotal) * 100).toFixed(1) : '0.0'}%`,
                       'Requieren AS IS': projAsIs,
                       'Requieren FCE': projFce,
@@ -619,7 +619,7 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
 
             {user.role === UserRole.ADMIN && (
                 <>
-                    <button onClick={handleRegularizeStock} disabled={regularizing} className="px-3.5 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-xs" title="Regularizar todo el stock existente para que tenga Orden de Inicio Comenzar">
+                    <button onClick={handleRegularizeStock} disabled={regularizing} className="px-3.5 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-xs" title="Regularizar todo el stock existente para que tenga estado Iniciar">
                         {regularizing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} className="fill-white" />} Regularizar Stock
                     </button>
                     <button onClick={handleSyncMetadata} disabled={seeding} className="px-3.5 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-indigo-700 transition-all shadow-xs">
@@ -642,8 +642,8 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
               <select value={filterAnalyst} onChange={(e) => setFilterAnalyst(e.target.value)} className="p-2 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white outline-none"><option value="">Analista (Todos)</option>{allUsers.filter(u => u.role === UserRole.ANALYST).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
               <select value={filterStartOrder} onChange={(e) => setFilterStartOrder(e.target.value as any)} className="p-2 border border-slate-300 rounded-lg text-sm bg-slate-50 focus:bg-white outline-none font-medium">
                   <option value="ALL">Orden de Inicio (Todas)</option>
-                  <option value="WITH_ORDER">▶️ Comenzar (Habilitados)</option>
-                  <option value="NO_ORDER">⏸️ Detenido (En Espera)</option>
+                  <option value="WITH_ORDER">▶️ Iniciar (Habilitados)</option>
+                  <option value="NO_ORDER">⏸️ No iniciar (En Espera)</option>
               </select>
           </div>
 
@@ -694,10 +694,10 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
                                                         ? 'bg-amber-50 text-amber-700 border-amber-200'
                                                         : 'bg-indigo-50 text-indigo-700 border-indigo-200'
                                             }`}
-                                            title="Cantidad de microprocesos con orden de inicio habilitada para producción (Comenzar)"
+                                            title="Cantidad de microprocesos con acción habilitada para producción (Iniciar)"
                                         >
                                             <Play size={12} className={withOrderCount > 0 ? "fill-emerald-600 text-emerald-600" : "fill-amber-600 text-amber-600"} />
-                                            {withOrderCount} / {rows.length} Comenzar
+                                            {withOrderCount} / {rows.length} Iniciar
                                         </span>
                                     </>
                                 );
@@ -712,10 +712,10 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
                                         }}
                                         disabled={loading}
                                         className="px-2 py-1 bg-white hover:bg-emerald-50 text-emerald-700 hover:text-emerald-800 border border-emerald-300 rounded text-xs font-semibold flex items-center gap-1 transition-colors shadow-2xs"
-                                        title="Habilitar orden de inicio (Comenzar) a todos los microprocesos visibles de este proyecto"
+                                        title="Habilitar orden (Iniciar) a todos los microprocesos visibles de este proyecto"
                                     >
                                         <Play size={12} className="fill-emerald-600 text-emerald-600" />
-                                        <span className="hidden sm:inline">Comenzar (Todos)</span>
+                                        <span className="hidden sm:inline">Iniciar (Todos)</span>
                                     </button>
                                     <button
                                         onClick={(e) => {
@@ -724,10 +724,10 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
                                         }}
                                         disabled={loading}
                                         className="px-2 py-1 bg-white hover:bg-amber-50 text-amber-700 hover:text-amber-800 border border-amber-300 rounded text-xs font-semibold flex items-center gap-1 transition-colors shadow-2xs"
-                                        title="Poner en estado Detenido a todos los microprocesos visibles de este proyecto"
+                                        title="Poner en estado No iniciar a todos los microprocesos visibles de este proyecto"
                                     >
                                         <Pause size={12} className="fill-amber-600 text-amber-600" />
-                                        <span className="hidden sm:inline">Detener (Todos)</span>
+                                        <span className="hidden sm:inline">No iniciar (Todos)</span>
                                     </button>
                                 </div>
                             )}
@@ -828,8 +828,8 @@ const AdminAssignments: React.FC<Props> = ({ user }) => {
                                                             }`}
                                                             title={
                                                                 row.node.hasStartOrder !== false
-                                                                    ? `Orden de Inicio: COMENZAR (Activo en producción${row.node.startOrderDate ? ` desde el ${new Date(row.node.startOrderDate).toLocaleDateString('es-CL')}` : ''}${row.node.startOrderByName ? ` por ${row.node.startOrderByName}` : ''}). Clic para pasar a DETENIDO.`
-                                                                    : 'Orden de Inicio: DETENIDO (Flujo pausado). Clic para COMENZAR producción.'
+                                                                    ? `Orden de Inicio: INICIAR (Activo en producción${row.node.startOrderDate ? ` desde el ${new Date(row.node.startOrderDate).toLocaleDateString('es-CL')}` : ''}${row.node.startOrderByName ? ` por ${row.node.startOrderByName}` : ''}). Clic para pasar a NO INICIAR.`
+                                                                    : 'Orden de Inicio: NO INICIAR (Flujo en espera). Clic para INICIAR producción.'
                                                             }
                                                         >
                                                             {row.node.hasStartOrder !== false ? (

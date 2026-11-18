@@ -3155,7 +3155,7 @@ const Reports: React.FC<Props> = ({ user }) => {
             : '';
 
         const nativeTitle = docInfo 
-            ? `Documento: ${docInfo.docType} (${docInfo.microName})\nVersión: ${docVersionText}\nFecha: ${docDateText}\nEstado: ${stateLabel} (${val}%)\nOrden de Inicio: ${docInfo.hasStartOrder ? 'Comenzar' : 'Detenido'}`
+            ? `Documento: ${docInfo.docType} (${docInfo.microName})\nVersión: ${docVersionText}\nFecha: ${docDateText}\nEstado: ${stateLabel} (${val}%)\nAcción: ${docInfo.hasStartOrder ? 'Iniciar' : 'No iniciar'}`
             : undefined;
 
         return (
@@ -7177,7 +7177,7 @@ const Reports: React.FC<Props> = ({ user }) => {
                                                     </span>
                                                 </div>
 
-                                                {/* Orden de Inicio */}
+                                                {/* Acción */}
                                                 <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-slate-100 text-[11px]">
                                                     <div className="flex items-center gap-1.5 text-slate-500 font-medium">
                                                         {docProgressTooltip.hasStartOrder ? (
@@ -7185,14 +7185,14 @@ const Reports: React.FC<Props> = ({ user }) => {
                                                         ) : (
                                                             <PauseCircle size={13} className="text-amber-500 shrink-0" />
                                                         )}
-                                                        <span>Orden de Inicio:</span>
+                                                        <span>Acción:</span>
                                                     </div>
                                                     <span className={`font-bold text-[10.5px] px-1.5 py-0.5 rounded border ${
                                                         docProgressTooltip.hasStartOrder 
                                                             ? 'text-emerald-700 bg-emerald-50 border-emerald-200' 
                                                             : 'text-amber-700 bg-amber-50 border-amber-200'
                                                     }`}>
-                                                        {docProgressTooltip.hasStartOrder ? 'Comenzar' : 'Detenido'}
+                                                        {docProgressTooltip.hasStartOrder ? 'Iniciar' : 'No iniciar'}
                                                     </span>
                                                 </div>
 
