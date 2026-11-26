@@ -268,9 +268,9 @@ const Reports: React.FC<Props> = ({ user }) => {
     const [expandedFlowPhasesMacros, setExpandedFlowPhasesMacros] = useState<Record<string, boolean>>({});
     const [expandedFlowPhasesProcesses, setExpandedFlowPhasesProcesses] = useState<Record<string, boolean>>({});
 
-    const [minimizedThreeMacros, setMinimizedThreeMacros] = useState<boolean>(true);
-    const [minimizedPendingCompleted, setMinimizedPendingCompleted] = useState<boolean>(true);
-    const [minimizedProgressPercent, setMinimizedProgressPercent] = useState<boolean>(true);
+    const [minimizedThreeMacros, setMinimizedThreeMacros] = useState<boolean>(false);
+    const [minimizedPendingCompleted, setMinimizedPendingCompleted] = useState<boolean>(false);
+    const [minimizedProgressPercent, setMinimizedProgressPercent] = useState<boolean>(false);
     const [minimizedFlowPhases, setMinimizedFlowPhases] = useState<boolean>(false);
 
     const [microDrillDown, setMicroDrillDown] = useState<{ title: string, color: string, items: {name: string, project: string, ids: string[]}[] } | null>(null);
