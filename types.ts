@@ -168,3 +168,18 @@ export interface ParsedFilenameResult {
   estado?: string;
   porcentaje?: number;
 }
+
+export interface GlobalReportVisibility {
+  tabGestion: boolean;
+  tabContinuity: boolean;
+  tabMonthly: boolean;
+  tabCoverage: boolean;
+  tabDocProgress: boolean;
+  tabBI: boolean;
+  docProgressKpis: boolean;
+  docProgressCharts: boolean;
+  docProgressMacroBreakdown: boolean;
+  docProgressTerminated: boolean;
+  docProgressPercent: boolean;
+  docProgressPhases: boolean;
+}

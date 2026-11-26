@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DatabaseService, SystemConfigService, DocumentService } from '../services/firebaseBackend';
-import { Download, Upload, Database, AlertTriangle, Save, FileSpreadsheet, RefreshCw, CheckSquare, Clock, Search, Hammer, Power, BellRing } from 'lucide-react';
+import { DatabaseService, SystemConfigService, DocumentService, DEFAULT_GLOBAL_REPORT_VISIBILITY } from '../services/firebaseBackend';
+import { GlobalReportVisibility } from '../types';
+import { Download, Upload, Database, AlertTriangle, Save, FileSpreadsheet, RefreshCw, CheckSquare, Clock, Search, Hammer, Power, BellRing, Eye, EyeOff, PieChart, RotateCcw } from 'lucide-react';
 
 const AdminDatabase: React.FC = () => {
   const navigate = useNavigate();
@@ -9,14 +10,53 @@ const AdminDatabase: React.FC = () => {
   const [isImporting, setIsImporting] = useState(false);
   const [isMaintenanceActive, setIsMaintenanceActive] = useState(false);
   const [togglingMaintenance, setTogglingMaintenance] = useState(false);
+  const [reportVisibility, setReportVisibility] = useState<GlobalReportVisibility>({ ...DEFAULT_GLOBAL_REPORT_VISIBILITY });
+  const [savingReportKey, setSavingReportKey] = useState<string | null>(null);
   
   // RESET & INIT STATE
   const [isResetting, setIsResetting] = useState(false);
 
   useEffect(() => {
     const unsub = SystemConfigService.subscribeToMaintenanceMode(setIsMaintenanceActive);
-    return () => unsub();
+    const unsubReports = SystemConfigService.subscribeToReportVisibility(setReportVisibility);
+    return () => {
+      unsub();
+      unsubReports();
+    };
   }, []);
+
+  const handleToggleReportVisibility = async (key: keyof GlobalReportVisibility) => {
+    if (savingReportKey) return;
+    const nextState: GlobalReportVisibility = {
+      ...reportVisibility,
+      [key]: !reportVisibility[key]
+    };
+    setReportVisibility(nextState);
+    setSavingReportKey(key);
+    try {
+      await SystemConfigService.setReportVisibility(nextState);
+    } catch (e) {
+      console.error(e);
+      alert('Error al actualizar la visibilidad global de reportes');
+    } finally {
+      setSavingReportKey(null);
+    }
+  };
+
+  const handleRestoreAllReports = async () => {
+    if (savingReportKey) return;
+    setSavingReportKey('ALL');
+    const nextState: GlobalReportVisibility = { ...DEFAULT_GLOBAL_REPORT_VISIBILITY };
+    setReportVisibility(nextState);
+    try {
+      await SystemConfigService.setReportVisibility(nextState);
+    } catch (e) {
+      console.error(e);
+      alert('Error al restaurar la visibilidad de los reportes');
+    } finally {
+      setSavingReportKey(null);
+    }
+  };
 
   const handleToggleMaintenance = async () => {
     if (togglingMaintenance) return;
@@ -265,6 +305,139 @@ const AdminDatabase: React.FC = () => {
                 )}
             </button>
         </div>
+
+        {/* Card: Global Report Visibility Manager */}
+        {(() => {
+          const tabItems: { key: keyof GlobalReportVisibility; label: string; desc: string }[] = [
+            { key: 'tabGestion', label: 'Reportes de Gestión', desc: 'KPIs ejecutivos, flujos y desempeño general' },
+            { key: 'tabContinuity', label: 'Monitor de Continuidad', desc: 'Cuellos de botella y antigüedad de documentos' },
+            { key: 'tabMonthly', label: 'Cierre Mensual', desc: 'Consolidado histórico de cierre por mes' },
+            { key: 'tabCoverage', label: 'Gestión por Procesos', desc: 'Mapa jerárquico de cobertura documental' },
+            { key: 'tabDocProgress', label: 'Avance por Documento', desc: 'Pestaña completa de avance y matrices por documento' },
+            { key: 'tabBI', label: 'Constructor de Consultas (BI)', desc: 'Tablas dinámicas y cruces personalizados' },
+          ];
+          const docProgressItems: { key: keyof GlobalReportVisibility; label: string; desc: string }[] = [
+            { key: 'docProgressKpis', label: 'Tarjetas KPI (Avance General)', desc: 'Resumen porcentual general y por tipo de documento' },
+            { key: 'docProgressCharts', label: 'Gráficos de Avance y Composición', desc: 'Gráfico de barras y tortas de estado documental' },
+            { key: 'docProgressMacroBreakdown', label: 'Desglose de Reportería por Macroproceso', desc: 'Tabla drill-down por estados y avance' },
+            { key: 'docProgressTerminated', label: 'Cantidades Terminados y No Terminados', desc: 'Tabla de conteo terminado vs pendiente' },
+            { key: 'docProgressPercent', label: 'Porcentaje de Avance por Documento', desc: 'Tabla porcentual por AS IS, FCE, PM y TO BE' },
+            { key: 'docProgressPhases', label: 'Cantidades por Fase de Gestión Documental', desc: 'Tabla de flujo DGP, Referente, C.G. y Terminado' },
+          ];
+          const hiddenCount = (Object.keys(DEFAULT_GLOBAL_REPORT_VISIBILITY) as (keyof GlobalReportVisibility)[])
+            .filter(k => reportVisibility[k] === false).length;
+
+          const renderToggleRow = (item: { key: keyof GlobalReportVisibility; label: string; desc: string }, parentDisabled?: boolean) => {
+            const isVisible = reportVisibility[item.key] !== false;
+            const isSaving = savingReportKey === item.key || savingReportKey === 'ALL';
+            return (
+              <div
+                key={item.key}
+                className={`flex items-center justify-between gap-3 p-3 rounded-lg border transition-all ${
+                  !isVisible
+                    ? 'bg-rose-50/60 border-rose-200/80'
+                    : parentDisabled
+                      ? 'bg-slate-50/70 border-slate-200/60 opacity-60'
+                      : 'bg-slate-50/60 border-slate-200/80 hover:border-indigo-200'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    {isVisible ? (
+                      <Eye size={14} className="text-emerald-600 shrink-0" />
+                    ) : (
+                      <EyeOff size={14} className="text-rose-600 shrink-0" />
+                    )}
+                    <span className={`text-xs font-bold truncate ${isVisible ? 'text-slate-800' : 'text-rose-800 line-through decoration-rose-400'}`}>
+                      {item.label}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 pl-5 truncate">{item.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleReportVisibility(item.key)}
+                  disabled={!!savingReportKey}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60 ${
+                    isVisible ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-slate-300 hover:bg-slate-400'
+                  }`}
+                  title={isVisible ? 'Ocultar globalmente' : 'Mostrar globalmente'}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                      isVisible ? 'translate-x-5' : 'translate-x-0'
+                    } ${isSaving ? 'animate-pulse' : ''}`}
+                  />
+                </button>
+              </div>
+            );
+          };
+
+          return (
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 md:col-span-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-100">
+                <div className="flex items-start gap-4">
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${hiddenCount > 0 ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-600'}`}>
+                    <PieChart size={24} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h2 className="text-lg font-bold text-slate-800">Visibilidad Global de Reportes</h2>
+                      <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border ${
+                        hiddenCount > 0
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}>
+                        {hiddenCount > 0 ? `${hiddenCount} oculto${hiddenCount === 1 ? '' : 's'} globalmente` : 'Todos visibles'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-slate-500 mt-1">
+                      Oculta o habilita pestañas de <b>Reportes</b> y secciones internas de <b>Avance por Documento</b> de forma global para todos los usuarios por igual.
+                    </p>
+                  </div>
+                </div>
+                {hiddenCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRestoreAllReports}
+                    disabled={!!savingReportKey}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg transition-colors shrink-0 self-start sm:self-center disabled:opacity-60"
+                  >
+                    <RotateCcw size={14} />
+                    Mostrar Todos
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="space-y-2.5">
+                  <h3 className="text-[11px] font-black text-slate-500 uppercase tracking-widest px-1">
+                    Pestañas Principales de Reportes
+                  </h3>
+                  <div className="space-y-2">
+                    {tabItems.map(item => renderToggleRow(item))}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="text-[11px] font-black text-slate-500 uppercase tracking-widest">
+                      Secciones en "Avance por Documento"
+                    </h3>
+                    {reportVisibility.tabDocProgress === false && (
+                      <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                        Pestaña oculta
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {docProgressItems.map(item => renderToggleRow(item, reportVisibility.tabDocProgress === false))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Card 2: Restore JSON */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">

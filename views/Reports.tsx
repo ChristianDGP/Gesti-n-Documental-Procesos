@@ -1,14 +1,14 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { DocumentService, UserService, HierarchyService, HistoryService, normalizeHeader, formatVersionForDisplay } from '../services/firebaseBackend';
-import { Document, User, DocState, FullHierarchy, DocType, UserRole, DocHistory } from '../types';
+import { DocumentService, UserService, HierarchyService, HistoryService, SystemConfigService, DEFAULT_GLOBAL_REPORT_VISIBILITY, normalizeHeader, formatVersionForDisplay } from '../services/firebaseBackend';
+import { Document, User, DocState, FullHierarchy, DocType, UserRole, DocHistory, GlobalReportVisibility } from '../types';
 import { STATE_CONFIG } from '../constants';
 import AdminBI from './AdminBI';
 import { 
     PieChart, Pie, Cell, BarChart, Bar, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine
 } from 'recharts';
 import { 
-    Users, CheckCircle, Clock, FileText, Filter, LayoutDashboard, Briefcase, Loader2, ArrowRight, Target, TrendingUp, AlertTriangle, Activity, ShieldAlert, CalendarDays, ChevronLeft, ChevronRight, ExternalLink, BarChart2, TableProperties, FileSpreadsheet, ZoomIn, ZoomOut, Layers, PlayCircle, PauseCircle, FastForward, Info, ShieldCheck, X, FolderTree, Database, Network, ChevronDown, ChevronUp, UserCheck, Search, RotateCcw
+    Users, CheckCircle, Clock, FileText, Filter, LayoutDashboard, Briefcase, Loader2, ArrowRight, Target, TrendingUp, AlertTriangle, Activity, ShieldAlert, CalendarDays, ChevronLeft, ChevronRight, ExternalLink, BarChart2, TableProperties, FileSpreadsheet, ZoomIn, ZoomOut, Layers, PlayCircle, PauseCircle, FastForward, Info, ShieldCheck, X, FolderTree, Database, Network, ChevronDown, ChevronUp, UserCheck, Search, RotateCcw, EyeOff
 } from 'lucide-react';
 
 interface Props {
@@ -77,35 +77,51 @@ const Reports: React.FC<Props> = ({ user }) => {
     const [users, setUsers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
     
+    const [globalReportVisibility, setGlobalReportVisibility] = useState<GlobalReportVisibility>({ ...DEFAULT_GLOBAL_REPORT_VISIBILITY });
+
     const location = useLocation();
     
     const isAdmin = user.role === UserRole.ADMIN;
     const isCoordinator = user.role === UserRole.COORDINATOR;
     const hasReportsAccess = isAdmin || (isCoordinator && user.canAccessReports !== false) || user.canAccessReports === true;
 
-    // Permisos unificados y granulares por cada pestaña de reporte
-    const canViewGestion = isAdmin || 
+    // Permisos unificados y granulares por cada pestaña de reporte + visibilidad global
+    const canViewGestion = globalReportVisibility.tabGestion !== false && (
+        isAdmin || 
         user.canAccessReportGestion === true || 
-        (hasReportsAccess && user.canAccessReportGestion !== false);
+        (hasReportsAccess && user.canAccessReportGestion !== false)
+    );
 
-    const canViewContinuity = isAdmin || 
+    const canViewContinuity = globalReportVisibility.tabContinuity !== false && (
+        isAdmin || 
         user.canAccessReportContinuity === true || 
-        (hasReportsAccess && user.canAccessReportContinuity !== false);
+        (hasReportsAccess && user.canAccessReportContinuity !== false)
+    );
 
-    const canViewMonthly = isAdmin || 
+    const canViewMonthly = globalReportVisibility.tabMonthly !== false && (
+        isAdmin || 
         user.canAccessReportMonthly === true || 
-        (hasReportsAccess && user.canAccessReportMonthly !== false);
+        (hasReportsAccess && user.canAccessReportMonthly !== false)
+    );
 
-    const canViewCoverage = isAdmin || 
+    const canViewCoverage = globalReportVisibility.tabCoverage !== false && (
+        isAdmin || 
         user.canAccessReportCoverage === true || 
-        (hasReportsAccess && user.canAccessReportCoverage !== false);
+        (hasReportsAccess && user.canAccessReportCoverage !== false)
+    );
 
-    const canViewDocProgress = isAdmin || 
+    const canViewDocProgress = globalReportVisibility.tabDocProgress !== false && (
+        isAdmin || 
         user.canAccessReportDocProgress === true || 
-        (hasReportsAccess && user.canAccessReportDocProgress !== false);
+        (hasReportsAccess && user.canAccessReportDocProgress !== false)
+    );
 
-    const canViewBI = isAdmin || 
-        user.canAccessBIQueryBuilder === true;
+    const canViewBI = globalReportVisibility.tabBI !== false && (
+        isAdmin || 
+        user.canAccessBIQueryBuilder === true
+    );
+
+    const hasAnyVisibleReportTab = canViewGestion || canViewContinuity || canViewMonthly || canViewCoverage || canViewDocProgress || canViewBI;
 
     const [activeTab, setActiveTab] = useState<'REPORTS' | 'SUMMARY' | 'CLOSURE' | 'MAP' | 'DOC_PROGRESS' | 'BI'>(() => {
         if (location.state?.tab === 'BI' && canViewBI) return 'BI';
@@ -271,6 +287,8 @@ const Reports: React.FC<Props> = ({ user }) => {
 
     useEffect(() => {
         loadData();
+        const unsubVisibility = SystemConfigService.subscribeToReportVisibility(setGlobalReportVisibility);
+        return () => unsubVisibility();
     }, []);
 
     const loadData = async () => {
@@ -2569,6 +2587,7 @@ const Reports: React.FC<Props> = ({ user }) => {
         return {
             totalProcesses,
             totalMicroprocesses,
+            totalRequired: grandTotalRequired,
             docTypes,
             totalProgress
         };
@@ -4567,26 +4586,38 @@ const Reports: React.FC<Props> = ({ user }) => {
                 </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row bg-slate-100 p-1 rounded-xl w-fit gap-1">
-                {canViewGestion && (
-                    <button onClick={() => setActiveTab('REPORTS')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'REPORTS' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><BarChart2 size={18} /> Reportes de Gestión</button>
-                )}
-                {canViewContinuity && (
-                    <button onClick={() => setActiveTab('SUMMARY')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'SUMMARY' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><ShieldAlert size={18} /> Monitor de Continuidad</button>
-                )}
-                {canViewMonthly && (
-                    <button onClick={() => setActiveTab('CLOSURE')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'CLOSURE' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><TableProperties size={18} /> Cierre Mensual</button>
-                )}
-                {canViewCoverage && (
-                    <button onClick={() => setActiveTab('MAP')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'MAP' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><Network size={18} /> Gestión por Procesos</button>
-                )}
-                {canViewDocProgress && (
-                    <button onClick={() => setActiveTab('DOC_PROGRESS')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'DOC_PROGRESS' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><FileSpreadsheet size={18} /> Avance por Documento</button>
-                )}
-                {canViewBI && (
-                    <button onClick={() => setActiveTab('BI')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'BI' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><Database size={18} /> Constructor de Consultas (BI)</button>
-                )}
-            </div>
+            {hasAnyVisibleReportTab ? (
+                <div className="flex flex-col sm:flex-row bg-slate-100 p-1 rounded-xl w-fit gap-1">
+                    {canViewGestion && (
+                        <button onClick={() => setActiveTab('REPORTS')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'REPORTS' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><BarChart2 size={18} /> Reportes de Gestión</button>
+                    )}
+                    {canViewContinuity && (
+                        <button onClick={() => setActiveTab('SUMMARY')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'SUMMARY' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><ShieldAlert size={18} /> Monitor de Continuidad</button>
+                    )}
+                    {canViewMonthly && (
+                        <button onClick={() => setActiveTab('CLOSURE')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'CLOSURE' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><TableProperties size={18} /> Cierre Mensual</button>
+                    )}
+                    {canViewCoverage && (
+                        <button onClick={() => setActiveTab('MAP')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'MAP' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><Network size={18} /> Gestión por Procesos</button>
+                    )}
+                    {canViewDocProgress && (
+                        <button onClick={() => setActiveTab('DOC_PROGRESS')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'DOC_PROGRESS' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><FileSpreadsheet size={18} /> Avance por Documento</button>
+                    )}
+                    {canViewBI && (
+                        <button onClick={() => setActiveTab('BI')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'BI' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}><Database size={18} /> Constructor de Consultas (BI)</button>
+                    )}
+                </div>
+            ) : (
+                <div className="bg-white rounded-xl border border-slate-200 p-10 text-center shadow-sm">
+                    <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                        <EyeOff size={24} />
+                    </div>
+                    <h3 className="text-base font-bold text-slate-800">Reportes no disponibles</h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                        Los reportes se encuentran ocultos de forma global en la configuración del sistema.
+                    </p>
+                </div>
+            )}
 
             <div className="animate-fadeIn">
                 {activeTab === 'REPORTS' && canViewGestion && (
@@ -5980,6 +6011,7 @@ const Reports: React.FC<Props> = ({ user }) => {
                                 </div>
 
                                 {/* KPI Metrics Row */}
+                                {globalReportVisibility.docProgressKpis !== false && (
                                 <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                                     <div 
                                         onClick={() => setMapDocTypeFilter('TODOS')}
@@ -6064,8 +6096,10 @@ const Reports: React.FC<Props> = ({ user }) => {
                                         );
                                     })}
                                 </div>
+                                )}
 
                                 {/* Recharts Visualizations */}
+                                {globalReportVisibility.docProgressCharts !== false && (
                                 <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                                     {/* Grouped Bar Chart */}
                                     <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
@@ -6190,8 +6224,10 @@ const Reports: React.FC<Props> = ({ user }) => {
                                         </div>
                                     </div>
                                 </div>
+                                )}
 
                                 {/* Table 3 - Avance por Macroproceso (Drill Down) */}
+                                {globalReportVisibility.docProgressMacroBreakdown !== false && (
                                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-6">
                                     <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/50">
                                         <div className="flex items-center gap-3">
@@ -6512,8 +6548,10 @@ const Reports: React.FC<Props> = ({ user }) => {
                                     </>
                                 )}
                                 </div>
+                                )}
 
                                 {/* Table - Reporte de Cantidades de Documentos Terminados y No Terminados (Drill Down) */}
+                                {globalReportVisibility.docProgressTerminated !== false && (
                                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-8">
                                     <div className="p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50/50">
                                         <div className="flex items-center gap-3">
@@ -6843,8 +6881,10 @@ const Reports: React.FC<Props> = ({ user }) => {
                                     </>
                                 )}
                                 </div>
+                                )}
 
                                 {/* Table 4 - Reporte de Porcentaje de Avance por Documento y Proceso (Drill Down) */}
+                                {globalReportVisibility.docProgressPercent !== false && (
                                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-8">
                                     <div className="p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50/50">
                                         <div className="flex items-center gap-3">
@@ -6934,7 +6974,7 @@ const Reports: React.FC<Props> = ({ user }) => {
                                         <table className="w-full text-left border-collapse min-w-[1000px]">
                                             <thead>
                                                 <tr className="bg-slate-100/90 border-b border-slate-200 text-[11px] font-bold text-slate-700">
-                                                    <th className="px-4 py-3 text-left border-r border-slate-200 min-w-[360px] sticky left-0 bg-slate-100 z-10 font-bold text-slate-700">
+                                                    <th className="px-4 py-3 text-left border-r border-slate-200 min-w-[420px] sticky left-0 bg-slate-100 z-10 font-bold text-slate-700">
                                                         Estructura de Procesos
                                                     </th>
                                                     <th className="px-3 py-2.5 text-center border-r border-slate-200 bg-blue-50/70 font-extrabold text-blue-900 w-[140px]">
@@ -6983,6 +7023,9 @@ const Reports: React.FC<Props> = ({ user }) => {
                                                                                 <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50/80 px-2 py-0.5 rounded-md border border-indigo-200/80 shadow-2xs shrink-0" title={`${macro.microprocessCount} microprocesos`}>
                                                                                     {macro.microprocessCount} microproc.
                                                                                 </span>
+                                                                                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50/80 px-2 py-0.5 rounded-md border border-emerald-200/80 shadow-2xs shrink-0" title={`${macro.totalRequired} documentos requeridos`}>
+                                                                                    {macro.totalRequired} {macro.totalRequired === 1 ? 'doc.' : 'docs.'}
+                                                                                </span>
                                                                             </div>
                                                                         </div>
                                                                     </td>
@@ -7011,9 +7054,12 @@ const Reports: React.FC<Props> = ({ user }) => {
                                                                                             {isProcExpanded ? <ChevronDown size={13} className="text-indigo-600 font-bold shrink-0" /> : <ChevronRight size={13} className="shrink-0 text-slate-400" />}
                                                                                             <span className="truncate" title={proc.processName}>{proc.processName}</span>
                                                                                         </div>
-                                                                                        <div className="flex items-center ml-auto shrink-0 font-normal">
+                                                                                        <div className="flex items-center gap-1.5 ml-auto shrink-0 font-normal">
                                                                                             <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50/60 px-2 py-0.5 rounded-md border border-indigo-200/60 shadow-2xs shrink-0" title={`${proc.microprocessCount} microprocesos`}>
                                                                                                 {proc.microprocessCount} microproc.
+                                                                                            </span>
+                                                                                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50/60 px-2 py-0.5 rounded-md border border-emerald-200/60 shadow-2xs shrink-0" title={`${proc.totalRequired} documentos requeridos`}>
+                                                                                                {proc.totalRequired} {proc.totalRequired === 1 ? 'doc.' : 'docs.'}
                                                                                             </span>
                                                                                         </div>
                                                                                     </div>
@@ -7032,9 +7078,16 @@ const Reports: React.FC<Props> = ({ user }) => {
                                                                             {isProcExpanded && proc.microprocesses.map(micro => (
                                                                                 <tr key={micro.microName} className="border-b border-slate-50 bg-slate-50/20 hover:bg-slate-50">
                                                                                     <td className="px-4 py-2 text-[11px] border-r border-slate-200 font-medium text-slate-600 pl-12 sticky left-0 bg-white/60 shadow-[2px_0_5px_rgba(0,0,0,0.01)] backdrop-blur-sm">
-                                                                                        <div className="flex items-center gap-1.5">
-                                                                                            <div className="w-1.5 h-1.5 rounded-full bg-slate-300"></div>
-                                                                                            <span className="truncate">{micro.microName}</span>
+                                                                                        <div className="flex items-center justify-between gap-3 min-w-0">
+                                                                                            <div className="flex items-center gap-1.5 min-w-0 truncate">
+                                                                                                <div className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0"></div>
+                                                                                                <span className="truncate" title={micro.microName}>{micro.microName}</span>
+                                                                                            </div>
+                                                                                            <div className="flex items-center gap-1.5 ml-auto shrink-0 font-normal">
+                                                                                                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50/50 px-2 py-0.5 rounded-md border border-emerald-200/50 shadow-2xs shrink-0" title={`${micro.totalRequired} documentos requeridos`}>
+                                                                                                    {micro.totalRequired} {micro.totalRequired === 1 ? 'doc.' : 'docs.'}
+                                                                                                </span>
+                                                                                            </div>
                                                                                         </div>
                                                                                     </td>
                                                                                     {(['AS IS', 'FCE', 'PM', 'TO BE'] as const).map(t => (
@@ -7080,6 +7133,9 @@ const Reports: React.FC<Props> = ({ user }) => {
                                                                     </span>
                                                                     <span className="text-[10px] font-bold text-indigo-800 bg-indigo-100/80 px-2 py-0.5 rounded-md border border-indigo-300 shadow-2xs">
                                                                         {grandTotalsProgress.totalMicroprocesses} microproc.
+                                                                    </span>
+                                                                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-md border border-emerald-300 shadow-2xs" title={`${grandTotalsProgress.totalRequired} documentos requeridos`}>
+                                                                        {grandTotalsProgress.totalRequired} {grandTotalsProgress.totalRequired === 1 ? 'doc.' : 'docs.'}
                                                                     </span>
                                                                 </div>
                                                             </div>
@@ -7224,8 +7280,10 @@ const Reports: React.FC<Props> = ({ user }) => {
                                     </>
                                 )}
                                 </div>
+                                )}
 
                                 {/* Table 5 - Reporte de Cantidades por Fase de Gestión Documental (Drill Down) */}
+                                {globalReportVisibility.docProgressPhases !== false && (
                                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-8">
                                     <div className="p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50/50">
                                         <div className="flex items-center gap-3">
@@ -7649,6 +7707,24 @@ const Reports: React.FC<Props> = ({ user }) => {
                                     </>
                                 )}
                                 </div>
+                                )}
+
+                                {globalReportVisibility.docProgressKpis === false &&
+                                 globalReportVisibility.docProgressCharts === false &&
+                                 globalReportVisibility.docProgressMacroBreakdown === false &&
+                                 globalReportVisibility.docProgressTerminated === false &&
+                                 globalReportVisibility.docProgressPercent === false &&
+                                 globalReportVisibility.docProgressPhases === false && (
+                                    <div className="bg-white rounded-xl border border-slate-200 p-10 text-center shadow-sm">
+                                        <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                                            <EyeOff size={24} />
+                                        </div>
+                                        <h4 className="text-sm font-bold text-slate-800">Sin secciones visibles</h4>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                            Todas las secciones de Avance por Documento han sido ocultadas globalmente.
+                                        </p>
+                                    </div>
+                                )}
                             </div>
                         </section>
                     )}

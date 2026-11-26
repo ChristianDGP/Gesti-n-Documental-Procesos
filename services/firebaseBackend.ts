@@ -11,7 +11,7 @@ import {
 import { db, auth, googleProvider, storage } from "./firebaseConfig";
 import { 
   User, Document, DocState, DocHistory, UserRole, DocFile, 
-  DocType, FullHierarchy, Notification, UserHierarchy, ProcessNode, Referent 
+  DocType, FullHierarchy, Notification, UserHierarchy, ProcessNode, Referent, GlobalReportVisibility 
 } from "../types";
 import { 
   STATE_CONFIG, INITIAL_DATA_LOAD, NAME_TO_ID_MAP, REQUIRED_DOCS_MATRIX 
@@ -1414,5 +1414,45 @@ export const SystemConfigService = {
     }, (error) => {
       console.error("Maintenance subscription error:", error);
     });
+  },
+  getReportVisibility: async (): Promise<GlobalReportVisibility> => {
+    try {
+      const snap = await getDoc(doc(db, "config", "system"));
+      if (!snap.exists() || !snap.data().reportVisibility) {
+        return { ...DEFAULT_GLOBAL_REPORT_VISIBILITY };
+      }
+      return { ...DEFAULT_GLOBAL_REPORT_VISIBILITY, ...snap.data().reportVisibility };
+    } catch {
+      return { ...DEFAULT_GLOBAL_REPORT_VISIBILITY };
+    }
+  },
+  setReportVisibility: async (visibility: GlobalReportVisibility): Promise<void> => {
+    await setDoc(doc(db, "config", "system"), { reportVisibility: visibility }, { merge: true });
+  },
+  subscribeToReportVisibility: (callback: (visibility: GlobalReportVisibility) => void) => {
+    return onSnapshot(doc(db, "config", "system"), (snap) => {
+      if (!snap.exists() || !snap.data().reportVisibility) {
+        callback({ ...DEFAULT_GLOBAL_REPORT_VISIBILITY });
+      } else {
+        callback({ ...DEFAULT_GLOBAL_REPORT_VISIBILITY, ...snap.data().reportVisibility });
+      }
+    }, (error) => {
+      console.error("Report visibility subscription error:", error);
+    });
   }
+};
+
+export const DEFAULT_GLOBAL_REPORT_VISIBILITY: GlobalReportVisibility = {
+  tabGestion: true,
+  tabContinuity: true,
+  tabMonthly: true,
+  tabCoverage: true,
+  tabDocProgress: true,
+  tabBI: true,
+  docProgressKpis: true,
+  docProgressCharts: true,
+  docProgressMacroBreakdown: true,
+  docProgressTerminated: true,
+  docProgressPercent: true,
+  docProgressPhases: true
 };
