@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { DocumentService, HistoryService, UserService, HierarchyService, ReferentService, normalizeHeader, determineStateFromVersion, formatVersionForDisplay, isEvenVersion } from '../services/firebaseBackend';
 import { Document, User, DocHistory, UserRole, DocState, FullHierarchy, Referent } from '../types';
-import { STATE_CONFIG } from '../constants';
+import { STATE_CONFIG, APP_BASE_URL } from '../constants';
 import { parseDocumentFilename, validateCoordinatorRules, getCoordinatorRuleHint } from '../utils/filenameParser';
 import { ArrowLeft, FileText, CheckCircle, XCircle, Activity, Paperclip, Mail, MessageSquare, Send, FileCheck, FileX, Info, ListFilter, Trash2, Lock, Save, PlusCircle, Calendar, Upload, ExternalLink, Clock, User as UserIcon, Users, ArrowRight, History as HistoryIcon, Layers, AlertTriangle, FilePlus, RefreshCw, ChevronRight, UserCheck, Eye, Link as LinkIcon, Wrench, Settings } from 'lucide-react';
 
@@ -224,7 +224,7 @@ const DocumentDetail: React.FC<Props> = ({ user }) => {
       }
   };
 
-  const getDocLink = () => `${window.location.origin}/#/doc/${doc?.id}`;
+  const getDocLink = () => `${APP_BASE_URL}/#/doc/${doc?.id}`;
 
   const handleNotifyReferent = () => {
       if (!doc || referentEmails.length === 0) {

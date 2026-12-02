@@ -1,6 +1,8 @@
 
 import { DocState, UserRole } from './types';
 
+export const APP_BASE_URL = 'https://dgp-sgd.vercel.app';
+
 // Maps the business rules to UI properties
 export const STATE_CONFIG: Record<DocState, { label: string; color: string; progress: number }> = {
   [DocState.NOT_STARTED]: { label: 'No Iniciado', color: 'bg-slate-100 text-slate-400 border border-slate-200', progress: 0 },

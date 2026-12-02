@@ -456,7 +456,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
                         {!isGuest && (
                           <select value={filterAnalyst} onChange={(e) => setFilterAnalyst(e.target.value)} className="text-[11px] p-2 border border-slate-300 rounded-md bg-slate-50 text-slate-600 outline-none w-32">
                               <option value="">ANALISTA</option>
-                              {allUsers.filter(u => u.role === UserRole.ANALYST).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                              {allUsers.filter(u => u.role === UserRole.ANALYST && u.active !== false).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                           </select>
                         )}
                     </div>
