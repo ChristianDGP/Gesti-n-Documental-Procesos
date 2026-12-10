@@ -303,25 +303,139 @@ export const UserService = {
     try {
         const q = query(collection(db, "users"));
         const querySnapshot = await getDocs(q);
-        return querySnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as User));
+        return querySnapshot.docs.map(d => {
+            const { password: _ignored, ...rest } = d.data() as any;
+            return { ...rest, id: d.id } as User;
+        });
     } catch (e) {
         return [];
     }
   },
+  syncAllAuthorizedEmails: async (): Promise<void> => {
+    try {
+        const usersSnap = await getDocs(collection(db, "users"));
+        const authSnap = await getDocs(collection(db, "authorized_emails"));
+        const existingAuthMap = new Map<string, any>();
+        authSnap.docs.forEach(d => existingAuthMap.set(d.id, d.data()));
+
+        const batch = writeBatch(db);
+        let ops = 0;
+
+        usersSnap.docs.forEach(d => {
+            const data = d.data() as User;
+            const emailLower = (data.email || '').trim().toLowerCase();
+            if (!emailLower || !emailLower.endsWith('@ugp-ssmso.cl')) return;
+
+            const currentAuth = existingAuthMap.get(emailLower);
+            const active = data.active !== false;
+            if (!currentAuth || currentAuth.userId !== d.id || currentAuth.role !== data.role || currentAuth.active !== active) {
+                batch.set(doc(db, "authorized_emails", emailLower), {
+                    userId: d.id,
+                    email: emailLower,
+                    role: data.role,
+                    active,
+                    updatedAt: new Date().toISOString()
+                });
+                ops++;
+            }
+        });
+
+        if (ops > 0) {
+            await batch.commit();
+        }
+    } catch (e) {
+        console.warn("No se pudo sincronizar índice authorized_emails:", e);
+    }
+  },
   update: async (id: string, userData: Partial<User>): Promise<User> => {
     const userRef = doc(db, "users", id);
-    await updateDoc(userRef, userData);
+    const prevSnap = await getDoc(userRef);
+    const prevData = prevSnap.exists() ? (prevSnap.data() as User) : null;
+
+    const { password: _ignored, ...cleanData } = userData as any;
+    if (cleanData.email) {
+        cleanData.email = String(cleanData.email).trim().toLowerCase();
+    }
+
+    await updateDoc(userRef, cleanData);
     const updatedSnap = await getDoc(userRef);
-    return { ...updatedSnap.data(), id: updatedSnap.id } as User;
+    const updatedUser = { ...updatedSnap.data(), id: updatedSnap.id } as User;
+
+    const prevEmail = (prevData?.email || '').trim().toLowerCase();
+    const nextEmail = (updatedUser.email || '').trim().toLowerCase();
+    if (prevEmail && nextEmail && prevEmail !== nextEmail) {
+        try {
+            await deleteDoc(doc(db, "authorized_emails", prevEmail));
+        } catch (e) {}
+    }
+    if (nextEmail && nextEmail.endsWith('@ugp-ssmso.cl')) {
+        try {
+            await setDoc(doc(db, "authorized_emails", nextEmail), {
+                userId: updatedUser.id,
+                email: nextEmail,
+                role: updatedUser.role,
+                active: updatedUser.active !== false,
+                updatedAt: new Date().toISOString()
+            });
+        } catch (e) {}
+    }
+
+    return updatedUser;
   },
   toggleActiveStatus: async (id: string, currentStatus: boolean): Promise<void> => {
-    await updateDoc(doc(db, "users", id), { active: !currentStatus });
+    const userRef = doc(db, "users", id);
+    const snap = await getDoc(userRef);
+    const nextActive = !currentStatus;
+    await updateDoc(userRef, { active: nextActive });
+    if (snap.exists()) {
+        const data = snap.data() as User;
+        const emailLower = (data.email || '').trim().toLowerCase();
+        if (emailLower && emailLower.endsWith('@ugp-ssmso.cl')) {
+            try {
+                await setDoc(doc(db, "authorized_emails", emailLower), {
+                    userId: id,
+                    email: emailLower,
+                    role: data.role,
+                    active: nextActive,
+                    updatedAt: new Date().toISOString()
+                }, { merge: true });
+            } catch (e) {}
+        }
+    }
   },
   create: async (userData: User): Promise<User> => {
-      await setDoc(doc(db, "users", userData.id), { ...userData, active: userData.active ?? true });
-      return userData;
+      const { password: _ignored, ...cleanUser } = userData as any;
+      const emailLower = (cleanUser.email || '').trim().toLowerCase();
+      const payload: User = {
+          ...cleanUser,
+          email: emailLower,
+          active: cleanUser.active ?? true
+      };
+      await setDoc(doc(db, "users", payload.id), payload);
+      if (emailLower && emailLower.endsWith('@ugp-ssmso.cl')) {
+          await setDoc(doc(db, "authorized_emails", emailLower), {
+              userId: payload.id,
+              email: emailLower,
+              role: payload.role,
+              active: payload.active !== false,
+              updatedAt: new Date().toISOString()
+          });
+      }
+      return payload;
   },
-  delete: async (id: string) => { await deleteDoc(doc(db, "users", id)); },
+  delete: async (id: string) => {
+      const userRef = doc(db, "users", id);
+      const snap = await getDoc(userRef);
+      await deleteDoc(userRef);
+      if (snap.exists()) {
+          const emailLower = ((snap.data() as User).email || '').trim().toLowerCase();
+          if (emailLower) {
+              try {
+                  await deleteDoc(doc(db, "authorized_emails", emailLower));
+              } catch (e) {}
+          }
+      }
+  },
   exists: async (id: string): Promise<boolean> => {
       const docRef = doc(db, "users", id);
       const snapshot = await getDoc(docRef);
@@ -1176,7 +1290,14 @@ export const DatabaseService = {
     const exportObj: any = {};
     for (const colName of collections) {
       const snap = await getDocs(collection(db, colName));
-      exportObj[colName] = snap.docs.map(d => ({ ...d.data(), _id: d.id }));
+      exportObj[colName] = snap.docs.map(d => {
+        const data = d.data() as any;
+        if (colName === 'users' && 'password' in data) {
+          const { password: _ignored, ...rest } = data;
+          return { ...rest, _id: d.id };
+        }
+        return { ...data, _id: d.id };
+      });
     }
     return JSON.stringify(exportObj, null, 2);
   },
@@ -1186,13 +1307,33 @@ export const DatabaseService = {
     const collections = ["users", "documents", "history", "process_matrix", "notifications", "referents"];
     for (const colName of collections) {
       await deleteCollectionInBatches(colName);
+      if (colName === 'users') {
+        await deleteCollectionInBatches('authorized_emails');
+      }
       if (data[colName]) {
         for (const item of data[colName]) {
-          const { _id, ...rest } = item;
-          if (_id) {
-             await setDoc(doc(db, colName, _id), rest);
+          const { _id, password: _ignored, ...rest } = item;
+          const docId = _id ? String(_id) : undefined;
+          if (colName === 'users') {
+            const emailLower = (rest.email || '').trim().toLowerCase();
+            const cleanUser = { ...rest, email: emailLower };
+            const finalId = docId || (await addDoc(collection(db, colName), cleanUser)).id;
+            if (docId) {
+              await setDoc(doc(db, colName, docId), cleanUser);
+            }
+            if (emailLower && emailLower.endsWith('@ugp-ssmso.cl')) {
+              await setDoc(doc(db, 'authorized_emails', emailLower), {
+                userId: finalId,
+                email: emailLower,
+                role: cleanUser.role,
+                active: cleanUser.active !== false,
+                updatedAt: new Date().toISOString()
+              });
+            }
+          } else if (docId) {
+            await setDoc(doc(db, colName, docId), rest);
           } else {
-             await addDoc(collection(db, colName), rest);
+            await addDoc(collection(db, colName), rest);
           }
         }
       }
@@ -1325,7 +1466,7 @@ export const DatabaseService = {
             id: 'system', 
             name: 'Sistema (Carga Inicial)', 
             role: UserRole.ADMIN, 
-            email: 'admin@empresa.com', 
+            email: 'sistema@ugp-ssmso.cl', 
             avatar: '', 
             organization: 'Soporte',
             active: true

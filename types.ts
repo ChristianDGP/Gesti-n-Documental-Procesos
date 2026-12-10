@@ -14,7 +14,6 @@ export interface User {
   role: UserRole;
   avatar: string;
   organization: string;
-  password?: string;
   active?: boolean;
   canAccessReports?: boolean;
   canAccessReportGestion?: boolean;

@@ -1,0 +1,167 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // FUNCIONES DE SEGURIDAD Y CONTROL DE ACCESO (RBAC)
+    // Sistema de Gestión Documental (SGD) - DGP / UGP SSMSO
+    // Cumplimiento Ley N° 21.663 (arts. 7° y 8°) y Res. Ex. N° 785 Minsal
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Restringe autenticación exclusivamente a correos institucionales @ugp-ssmso.cl
+    function hasInstitutionalEmail() {
+      return isSignedIn()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.lower().matches('.*@ugp-ssmso\\.cl$');
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function userDocExists() {
+      return exists(userDocPath());
+    }
+
+    function currentUserData() {
+      return get(userDocPath()).data;
+    }
+
+    // Usuario autenticado, dominio institucional y perfil activo habilitado
+    function isActiveUser() {
+      return hasInstitutionalEmail()
+        && userDocExists()
+        && currentUserData().get('active', true) != false;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && currentUserData().get('role', '') == 'ADMIN';
+    }
+
+    function isNotGuest() {
+      return isActiveUser() && currentUserData().get('role', '') != 'GUEST';
+    }
+
+    // Índice de pre-autorización gestionado exclusivamente por Administradores
+    function authEmailDocPath() {
+      return /databases/$(database)/documents/authorized_emails/$(request.auth.token.email.lower());
+    }
+
+    function hasAuthorizedEmailDoc() {
+      return hasInstitutionalEmail() && exists(authEmailDocPath());
+    }
+
+    function authorizedEmailData() {
+      return get(authEmailDocPath()).data;
+    }
+
+    // =========================================================================
+    // COLECCIONES DEL SISTEMA
+    // =========================================================================
+
+    // Índice de cuentas institucionales pre-autorizadas (solo Admin escribe)
+    match /authorized_emails/{emailKey} {
+      allow get: if isAdmin() || (hasInstitutionalEmail() && emailKey == request.auth.token.email.lower());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Perfiles y roles de usuario (sin auto-registro ni escalamiento de privilegios)
+    match /users/{userId} {
+      allow get: if isActiveUser()
+        || (hasInstitutionalEmail() && (
+          userId == request.auth.uid
+          || (resource != null && resource.data.get('email', '') == request.auth.token.email.lower())
+          || (hasAuthorizedEmailDoc() && authorizedEmailData().get('userId', '') == userId)
+        ));
+
+      allow list: if isActiveUser()
+        || (hasInstitutionalEmail() && resource.data.get('email', '') == request.auth.token.email);
+
+      // Alta solo por Admin, o migración de primer ingreso de una cuenta pre-autorizada
+      allow create: if isAdmin()
+        || (
+          hasInstitutionalEmail()
+          && userId == request.auth.uid
+          && hasAuthorizedEmailDoc()
+          && authorizedEmailData().get('active', true) != false
+          && request.resource.data.get('role', '') == authorizedEmailData().get('role', '')
+          && request.resource.data.get('active', true) != false
+          && request.resource.data.get('email', '') == request.auth.token.email.lower()
+        );
+
+      // Un usuario normal no puede cambiar su rol, estado activo ni correo
+      allow update: if isAdmin()
+        || (
+          isActiveUser()
+          && userId == request.auth.uid
+          && request.resource.data.get('role', '') == resource.data.get('role', '')
+          && request.resource.data.get('active', true) == resource.data.get('active', true)
+          && request.resource.data.get('email', '') == resource.data.get('email', '')
+        );
+
+      allow delete: if isAdmin()
+        || (
+          isActiveUser()
+          && userId != request.auth.uid
+          && resource.data.get('email', '') == request.auth.token.email.lower()
+        );
+    }
+
+    // Metadatos de documentos (solo lectura para GUEST; eliminación solo ADMIN)
+    match /documents/{docId} {
+      allow read: if isActiveUser();
+      allow create, update: if isNotGuest();
+      allow delete: if isAdmin();
+    }
+
+    // Trazabilidad e historial de transiciones (inmutable para usuarios no Admin)
+    match /history/{histId} {
+      allow read: if isActiveUser();
+      allow create: if isNotGuest();
+      allow update, delete: if isAdmin();
+    }
+
+    // Notificaciones internas
+    match /notifications/{notifId} {
+      allow read: if isActiveUser();
+      allow create: if isNotGuest();
+      allow update: if isNotGuest() || (isActiveUser() && resource.data.get('userId', '') == request.auth.uid);
+      allow delete: if isAdmin() || (isActiveUser() && resource.data.get('userId', '') == request.auth.uid);
+    }
+
+    // Matriz de procesos, jerarquía y asignaciones
+    match /process_matrix/{nodeId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isNotGuest();
+    }
+
+    // Directorio de referentes clínicos/técnicos
+    match /referents/{refId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isNotGuest();
+    }
+
+    // Configuraciones operativas y clasificaciones
+    match /settings/{settingId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isNotGuest();
+    }
+
+    // Configuración global de sistema (modo mantenimiento y visibilidad de reportes)
+    match /config/{configId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Denegación por defecto para cualquier otra ruta
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

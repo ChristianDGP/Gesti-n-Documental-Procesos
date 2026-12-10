@@ -17,7 +17,6 @@ const AdminUsers: React.FC = () => {
   const [nickname, setNickname] = useState('');
   const [role, setRole] = useState<UserRole>(UserRole.ANALYST);
   const [organization, setOrganization] = useState('');
-  const [password, setPassword] = useState('');
   const [canAccessReports, setCanAccessReports] = useState(false);
   const [canAccessReportGestion, setCanAccessReportGestion] = useState(false);
   const [canAccessReportContinuity, setCanAccessReportContinuity] = useState(false);
@@ -50,6 +49,7 @@ const AdminUsers: React.FC = () => {
 
   const loadUsers = async () => {
     setLoading(true);
+    await UserService.syncAllAuthorizedEmails();
     const data = await UserService.getAll();
     setUsers(data);
     setLoading(false);
@@ -136,7 +136,6 @@ const AdminUsers: React.FC = () => {
       setNickname(user.nickname || '');
       setRole(user.role);
       setOrganization(user.organization);
-      setPassword(''); 
       const hasReports = user.canAccessReports || false;
       setCanAccessReports(hasReports);
       setCanAccessReportGestion(user.canAccessReportGestion !== undefined ? !!user.canAccessReportGestion : hasReports);
@@ -190,9 +189,13 @@ const AdminUsers: React.FC = () => {
     e.preventDefault();
     if (!name || !email || !organization) return;
     
-    let finalEmail = email;
+    let finalEmail = email.trim().toLowerCase();
     if (!finalEmail.includes('@')) {
         finalEmail += '@ugp-ssmso.cl';
+    }
+    if (!finalEmail.endsWith('@ugp-ssmso.cl')) {
+        alert('Solo se autorizan cuentas institucionales @ugp-ssmso.cl.');
+        return;
     }
 
     try {
@@ -229,9 +232,6 @@ const AdminUsers: React.FC = () => {
                 canAuditEvents: role === UserRole.ADMIN ? true : canAuditEvents,
                 canEditGanttDate: role === UserRole.ADMIN ? true : canEditGanttDate
             };
-            if (password) {
-                updatePayload.password = password;
-            }
             await UserService.update(editingUserId, updatePayload);
             const cached = localStorage.getItem('sgd_user_cache');
             if (cached) {
@@ -250,7 +250,6 @@ const AdminUsers: React.FC = () => {
                 nickname: nickname || undefined,
                 role,
                 organization,
-                password: password || undefined,
                 active: true,
                 canAccessReports: role === UserRole.ADMIN ? true : canAccessReports,
                 canAccessReportGestion: role === UserRole.ADMIN ? true : canAccessReportGestion,
@@ -295,7 +294,6 @@ const AdminUsers: React.FC = () => {
       setNickname('');
       setOrganization('');
       setRole(UserRole.ANALYST);
-      setPassword('');
       setCanAccessReports(false);
       setCanAccessReportGestion(false);
       setCanAccessReportContinuity(false);
@@ -356,8 +354,11 @@ const AdminUsers: React.FC = () => {
                         <input type="text" value={nickname} onChange={(e) => setNickname(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Ej: jsmith" />
                     </div>
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Contraseña</label>
-                        <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" placeholder={editingUserId ? "••••••••" : "Opcional"} />
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Método de Autenticación</label>
+                        <div className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-500 flex items-center gap-2">
+                            <Lock size={14} className="text-indigo-500 shrink-0" />
+                            <span>Cuenta Google institucional @ugp-ssmso.cl (sin contraseña local)</span>
+                        </div>
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Organización / Área</label>

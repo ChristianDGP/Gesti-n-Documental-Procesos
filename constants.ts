@@ -1,5 +1,5 @@
 
-import { DocState, UserRole } from './types';
+import { DocState } from './types';
 
 export const APP_BASE_URL = 'https://dgp-sgd.vercel.app';
 
@@ -15,20 +15,6 @@ export const STATE_CONFIG: Record<DocState, { label: string; color: string; prog
   [DocState.CONTROL_REVIEW]: { label: 'Revisión Interna Control (v1.n.iAR)', color: 'bg-pink-100 text-pink-800', progress: 90 },
   [DocState.APPROVED]: { label: 'Aprobado Final (v1.nACG)', color: 'bg-green-100 text-green-800', progress: 100 },
 };
-
-// Mock Users for Simulation
-export const MOCK_USERS = [
-  {
-    id: 'admin',
-    email: 'admin@empresa.com',
-    name: 'Administrador General',
-    nickname: 'admin',
-    role: UserRole.ADMIN,
-    avatar: 'https://ui-avatars.com/api/?name=Admin&background=333&color=fff',
-    organization: 'Dirección',
-    password: 'admin'
-  }
-];
 
 export const NAME_TO_ID_MAP: Record<string, string> = {};
 export const INITIAL_DATA_LOAD: string[][] = [];
